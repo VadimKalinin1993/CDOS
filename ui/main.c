@@ -2023,11 +2023,11 @@ static void library_poll_changes(void){
 }
 /* CDOS: keep the bottom "Scanning library  N" pill in step with the scanner (any start: Rescan, auto, first boot) */
 static void scan_pill_tick(lv_timer_t *t){
-    (void)t;
     static int was;
     int done = 0, total = 0, on = scanner_active();
     if(on) scanner_progress(&done, &total);
     if(on || was) ui_scan_pill(on, done);   /* idle: nothing to do */
+    if(on != was) lv_timer_set_period(t, on ? 400 : 1000);   /* the Disc wakes for every tick: idle needs no hurry */
     was = on;
 }
 static void scanner_poll(lv_timer_t *t){
@@ -5027,7 +5027,7 @@ int main(int argc, char **argv){
     g_t_storage = lv_timer_create(storage_tick, 100, NULL);
     { void system_ota_health_init(void); system_ota_health_init();
       void system_ota_auto_init(void); system_ota_auto_init(); }   /* system.c: proves a trial OTA build healthy after 15 s */
-    lv_timer_create(scan_pill_tick, 400, NULL);   /* CDOS: scan progress pill */
+    lv_timer_create(scan_pill_tick, 1000, NULL);   /* CDOS: scan progress pill */
     if(getenv("DISKOS_THEME_RELOAD")) unsetenv("DISKOS_THEME_RELOAD");   /* a theme re-launch: no boot splash */
     else splash_start();
     /* Init is complete. Force the FIRST FRAME to actually paint (lv_refr_now flushes

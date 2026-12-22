@@ -11,6 +11,7 @@
 #include "cast_ui.h"     /* BEAM_GLYPH, cast_ui_open, the session as the UI shows it */
 #include "controls.h"    /* CTL_CFG_ROT: the Screen Rotation setting */
 #include "icons.h"
+#include "power.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -39,7 +40,7 @@ LV_FONT_DECLARE(font_icons_20)          /* FontAwesome 20px - EQ + Search glyphs
 #define QS_MAX_TILES 6                  /* grid holds two rows of three */
 
 /* ---- tile palette ---------------------------------------------------------------------------- */
-enum { QT_WIFI, QT_BT, QT_EQ, QT_SEARCH, QT_RESCAN, QT_ROTATE, QT_MODE, QT_SCREENOFF,
+enum { QT_POWER, QT_WIFI, QT_BT, QT_EQ, QT_SEARCH, QT_RESCAN, QT_ROTATE, QT_MODE, QT_SCREENOFF,
        QT_SHUFFLE, QT_FAV, QT_LYRICS, QT_TIMER, QT_GAPLESS, QT_GAIN, QT_DRE, QT_RG, QT_OUTDOOR, QT_THEME,
        QT_BEAM, QT_COUNT };
 
@@ -55,10 +56,11 @@ typedef struct {
 #define QT_FONT_LUCIDE THEME_FONT_COUNT   /* a tile whose glyph is a Lucide icon (font_lucide_20) */
 static const lv_font_t *qtile_font(theme_font_role_t f){ return f == QT_FONT_LUCIDE ? &font_lucide_20 : theme_font(f); }
 static const qtile_t QTILES[QT_COUNT] = {
+    [QT_POWER]     = { "qs_t_power",     "Shut down",  ICON_POWER,          QT_FONT_LUCIDE,   1, 0 },   /* one tap: the SD-safe shutdown */
     [QT_WIFI]      = { "qs_t_wifi",      "Wi-Fi",      LV_SYMBOL_WIFI,      THEME_FONT_UI_20, 1, 1 },
     [QT_BT]        = { "qs_t_bt",        "Bluetooth",  LV_SYMBOL_BLUETOOTH, THEME_FONT_UI_20, 1, 1 },
     [QT_EQ]        = { "qs_t_eq",        "EQ",         WI_EQ,               THEME_FONT_ICON_20,         1, 1 },
-    /* redesign defaults: Wi-Fi, Bluetooth, EQ, Rescan, Rotate (+ the Edit tile); Search lives in Library, Source opt-in */
+    /* redesign defaults: Shut down, Wi-Fi, Bluetooth, EQ, Rescan, Rotate (+ Edit); Search lives in Library, Source opt-in */
     [QT_SEARCH]    = { "qs_t_search",    "Search",     WI_SEARCH,           THEME_FONT_ICON_20,         0, 0 },
     [QT_RESCAN]    = { "qs_t_rescan",    "Rescan",     LV_SYMBOL_REFRESH,   THEME_FONT_UI_20, 1, 0 },
     [QT_ROTATE]    = { "qs_t_rotate",    "Rotate",     ICON_ROTATE_CW,      QT_FONT_LUCIDE,   1, 0 },   /* opens Screen Rotation */
@@ -93,10 +95,9 @@ static lv_obj_t *g_tile_dot[QT_COUNT];       /* the circle per shown tile, recol
 static lv_obj_t *g_tile_lbl[QT_COUNT];       /* its caption (the ring style colours it too) */
 static lv_obj_t *dim_tile, *dim_cap;         /* the Favourite tile (circle, caption) currently dimmed while casting (cleared when the tiles are rebuilt) */
 
-/* the drawer shows at most this many tiles - one fewer with the transport row, so the second row never
- * pushes its outer captions off the round bezel. */
-/* redesign: the last circle is always Edit, so the user's tiles get one fewer */
-static int qs_cap(void){ return (cfg_get_int("qs_transport", 0) ? QS_MAX_TILES - 1 : QS_MAX_TILES) - 1; }
+/* Six tiles, with Edit as a button of its own below them. The transport row takes that button's room: Edit is then the
+ * last circle, and the second row holds one circle fewer so its outer captions stay on the round bezel. */
+static int qs_cap(void){ return cfg_get_int("qs_transport", 0) ? QS_MAX_TILES - 2 : QS_MAX_TILES; }
 
 /* redesign: tiles for removed settings (Outdoor, Theme) are never shown nor offered */
 static int qtile_retired(int id){ return id == QT_OUTDOOR || id == QT_THEME; }
@@ -179,6 +180,7 @@ static void tile_short_cb(lv_event_t *e){
     int id = (int)(intptr_t)lv_event_get_user_data(e);
     if(tile_local_blocked(id)) return;
     switch(id){
+        case QT_POWER:     power_shutdown_request(); break;   /* refuses with its own toast when it can't */
         case QT_WIFI:      { int on = wifi_toggle(); tile_recolor(QT_WIFI, on); ui_toast(on ? "Turning on Wi-Fi..." : "Wi-Fi off"); } break;
         case QT_BT:        { int on = bt_toggle(); if(on < 0) break; tile_recolor(QT_BT, on); ui_toast(on ? "Turning on Bluetooth..." : "Bluetooth off"); } break;
         case QT_EQ:        eq_toggle(); break;
@@ -295,7 +297,7 @@ static void build_tile(lv_obj_t *root, int id, int x, int y){
     if(theme_kit()->qs_tile) tile_recolor(id, qtile_is_on(id));
 }
 
-/* the Edit circle (redesign): always the drawer's last tile, opens the tile picker */
+/* Edit (redesign): opens the tile picker. A small button under the tiles; the last circle when the transport row is on */
 static void edit_tile_cb(lv_event_t *e){ if(lv_event_get_code(e) == LV_EVENT_CLICKED) screen_show(SCR_QSCONFIG); }
 static void build_edit_tile(lv_obj_t *root, int x, int y){
     lv_obj_t *c = lv_button_create(root);
@@ -320,6 +322,32 @@ static void build_edit_tile(lv_obj_t *root, int x, int y){
     lv_obj_set_style_text_font(lb, TF(UI_14), 0);
     lv_obj_set_style_text_color(lb, TC(TEXT_MUTED), 0);
     lv_obj_align(lb, LV_ALIGN_TOP_MID, x, y + 62);
+}
+
+#define EDIT_H 36
+static void build_edit_button(lv_obj_t *root, int y){
+    lv_obj_t *b = lv_button_create(root);
+    lv_obj_remove_style_all(b);
+    lv_obj_set_size(b, LV_SIZE_CONTENT, EDIT_H);
+    lv_obj_align(b, LV_ALIGN_TOP_MID, 0, y);
+    lv_obj_set_style_radius(b, EDIT_H / 2, 0);
+    lv_obj_set_style_pad_hor(b, 18, 0);
+    lv_obj_set_style_pad_column(b, 8, 0);
+    lv_obj_set_flex_flow(b, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(b, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_bg_color(b, TC(CONTROL_OFF), 0);
+    lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
+    lv_obj_set_style_opa(b, LV_OPA_80, LV_STATE_PRESSED);
+    lv_obj_set_ext_click_area(b, 6);
+    ui_on(b, edit_tile_cb, LV_EVENT_CLICKED, NULL, "qs.edit", UI_CORE);
+    const char *T[2] = { ICON_PENCIL, tr("Edit") };
+    for(int i = 0; i < 2; i++){
+        lv_obj_t *l = lv_label_create(b);
+        lv_obj_clear_flag(l, LV_OBJ_FLAG_CLICKABLE);
+        lv_label_set_text(l, T[i]);
+        lv_obj_set_style_text_font(l, i ? TF(UI_14) : &font_lucide_16, 0);
+        lv_obj_set_style_text_color(l, TC(TEXT_PRIMARY), 0);
+    }
 }
 
 /* ---- Beam tile caption + live state (Cast 21) -------------------------------------------------------
@@ -468,16 +496,19 @@ void quicksettings_build(void){
     lv_obj_set_style_bg_color(grab, TC(GRABBER), 0);
     lv_obj_set_style_bg_opa(grab, LV_OPA_COVER, 0);
 
+    static status_row_t st;
+    home_status_attach(g_qs_root, &st);               /* the battery, at the very top as on Home */
+
     int have_tr = cfg_get_int("qs_transport", 0) ? 1 : 0;
     int ids[QT_COUNT]; int nt = qs_enabled(ids, qs_cap());
-    int ncirc = nt + 1;                                /* + the Edit circle, always last */
-    int rows = ncirc > 3 ? 2 : 1;
+    int ncirc = nt + have_tr;                          /* with the transport row Edit is the last circle */
+    int rows = (ncirc + 2) / 3;
 
     const int H_BR = 34, H_TR = 56, H_ROW = 80, GAP = 14;
-    int nblocks = 1 + have_tr + rows;                 /* brightness is always present */
-    int total = H_BR + (have_tr ? H_TR : 0) + rows*H_ROW + (nblocks > 1 ? (nblocks-1)*GAP : 0);
+    int nblocks = 2 + rows;                           /* brightness, transport or the Edit button, tile rows */
+    int total = H_BR + (have_tr ? H_TR : EDIT_H) + rows*H_ROW + (nblocks > 1 ? (nblocks-1)*GAP : 0);
     int y = 185 - total/2;                            /* centre the stack a touch below the middle */
-    if(y < 44) y = 44;                                /* clear of the round top edge */
+    if(y < 44) y = 44;                                /* clear of the battery */
 
     build_brightness(g_qs_root, y);  y += H_BR + GAP;
     if(have_tr){ build_transport(g_qs_root, y); y += H_TR + GAP; }
@@ -492,6 +523,7 @@ void quicksettings_build(void){
         }
         y += H_ROW + GAP;
     }
+    if(!have_tr) build_edit_button(g_qs_root, y);
     if(theme_kit()->quicksettings){                   /* the active theme lays the drawer out its own way */
         qs_parts_t q = { g_qs_root, grab, g_bright, g_prev_glyph ? lv_obj_get_parent(g_prev_glyph) : NULL,
                          g_pp_glyph ? lv_obj_get_parent(g_pp_glyph) : NULL,
@@ -561,7 +593,7 @@ static void qscfg_sw_cb(lv_event_t *e){
     lv_obj_t *sw = lv_event_get_target(e);
     int on = lv_obj_has_state(sw, LV_STATE_CHECKED) ? 1 : 0;
     if(id < 0){
-        if(on && qscfg_chosen() > QS_MAX_TILES - 2){   /* the transport row costs a circle (and Edit has one) */
+        if(on && qscfg_chosen() > QS_MAX_TILES - 2){   /* with the transport row four tiles fit (qs_cap) */
             lv_obj_remove_state(sw, LV_STATE_CHECKED);
             ui_toast("Turn off a tile first");
             return;

@@ -361,6 +361,8 @@ void home_set_clock(const char *t, const char *s);
 void home_set_art_enabled(int on);   /* 0 = the theme's Home pill shows no album art */
 void home_set_backdrop_enabled(int on);   /* 0 = no blurred cover behind Home (the theme's own background) */
 void home_set_status(int batt, int charging, int wifi, int bt);
+typedef struct { lv_obj_t *row, *wifi, *bt, *chg, *batt, *body, *cap, *fill, *lbl; int shown, low; } status_row_t;
+void home_status_attach(lv_obj_t *root, status_row_t *r);   /* Home's battery on the drawer, kept up to date until deleted */
 void home_set_weather(const char *text);
 /* Weather is removed from this build (redesign): no fetch, no display, no Settings rows. */
 #define WEATHER_FEATURE_ON() 0

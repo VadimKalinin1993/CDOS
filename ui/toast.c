@@ -6,6 +6,7 @@
 #include "i18n.h"
 #include "screens.h"
 #include "theme.h"
+#include <stdio.h>
 
 static lv_obj_t   *g_toast;
 static lv_timer_t *g_toast_timer;

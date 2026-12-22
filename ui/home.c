@@ -41,8 +41,9 @@ static lv_obj_t *g_np_artist;
 static lv_obj_t *g_np_state;
 /* the redesigned Default Home (home_create_v2): status icons, clock, the playing track as the centre, Library + Settings */
 static int g_v2;
-static lv_obj_t *g_st_wifi, *g_st_bt, *g_st_chg, *g_st_batt, *g_st_batt_body, *g_st_batt_cap, *g_st_batt_lbl;
-static lv_obj_t *g_st_batt_fill;      /* CDOS: the charge level inside the upright battery */
+static status_row_t g_st;            /* the v2 Home's row */
+static status_row_t *g_st_drawer;    /* the Quick Settings drawer's row while it exists (quicksettings.c owns it) */
+static struct { int batt, charging; } g_st_last = { -1, 0 };   /* the last poll */
 static lv_obj_t *g_np_arc;   /* playback progress around the cover */
 static void home_pp_glyph(lv_obj_t *label, int playing){
     if(!label) return;
@@ -316,28 +317,48 @@ void home_set_weather(const char *text)
     lv_label_set_text(g_weather, t);
 }
 
+static void status_row_build(status_row_t *r, lv_obj_t *root);
+/* ---- the status row: Wi-Fi, Bluetooth, charging bolt, battery + percent. Home and the drawer show the same one ---- */
+static void st_show(lv_obj_t *o, int on){
+    if(on == !lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN)) return;
+    if(on) lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
+}
+static void status_row_set(status_row_t *r, int batt, int charging, int wifi, int bt){
+    st_show(r->wifi, wifi);
+    st_show(r->bt, bt);
+    st_show(r->chg, charging && batt >= 0);
+    st_show(r->batt, batt >= 0);
+    if(batt < 0) return;
+    if(batt > 100) batt = 100;
+    int low = batt <= 15 && !charging;
+    if(batt == r->shown && low == r->low) return;      /* polled every 3 s: repaint only a change */
+    r->shown = batt; r->low = low;
+    char b[8]; lv_snprintf(b, sizeof b, "%d", batt);
+    ui_label_set_changed(r->lbl, b);
+    lv_color_t c = low ? TC(STATUS_DANGER) : TC(TEXT_SECONDARY);
+    lv_obj_set_style_border_color(r->body, c, 0);
+    lv_obj_set_style_bg_color(r->cap, c, 0);
+    lv_obj_set_style_bg_color(r->fill, c, 0);
+    lv_obj_set_style_text_color(r->lbl, c, 0);
+    int h = batt * 10 / 100; if(batt > 0 && h < 1) h = 1;   /* 10 px inside the 14 px body */
+    lv_obj_set_height(r->fill, h);
+    lv_obj_align(r->fill, LV_ALIGN_BOTTOM_MID, 0, -1);
+}
+static void drawer_row_deleted(lv_event_t *e){ if(g_st_drawer == lv_event_get_user_data(e)) g_st_drawer = NULL; }
+/* The drawer's row: the battery only (Wi-Fi and Bluetooth are tiles there). It follows every poll until it is deleted. */
+void home_status_attach(lv_obj_t *root, status_row_t *r){
+    status_row_build(r, root);
+    lv_obj_add_event_cb(r->row, drawer_row_deleted, LV_EVENT_DELETE, r);
+    g_st_drawer = r;
+    status_row_set(r, g_st_last.batt, g_st_last.charging, 0, 0);
+}
+
 /* Update the top status row. batt 0-100, charging/wifi/bt are booleans. */
 void home_set_status(int batt, int charging, int wifi, int bt)
 {
-    if (g_v2) {
-        if (wifi) lv_obj_remove_flag(g_st_wifi, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(g_st_wifi, LV_OBJ_FLAG_HIDDEN);
-        if (bt)   lv_obj_remove_flag(g_st_bt, LV_OBJ_FLAG_HIDDEN);   else lv_obj_add_flag(g_st_bt, LV_OBJ_FLAG_HIDDEN);
-        if (charging && batt >= 0) lv_obj_remove_flag(g_st_chg, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(g_st_chg, LV_OBJ_FLAG_HIDDEN);
-        if (batt < 0) { lv_obj_add_flag(g_st_batt, LV_OBJ_FLAG_HIDDEN); return; }
-        lv_obj_remove_flag(g_st_batt, LV_OBJ_FLAG_HIDDEN);
-        char b[8]; lv_snprintf(b, sizeof b, "%d", batt);
-        ui_label_set_changed(g_st_batt_lbl, b);
-        int low = batt <= 15 && !charging;
-        lv_color_t c = low ? TC(STATUS_DANGER) : TC(TEXT_SECONDARY);
-        lv_obj_set_style_border_color(g_st_batt_body, c, 0);
-        lv_obj_set_style_bg_color(g_st_batt_cap, c, 0);
-        lv_obj_set_style_bg_color(g_st_batt_fill, c, 0);
-        lv_obj_set_style_text_color(g_st_batt_lbl, c, 0);
-        int h = (batt > 100 ? 100 : batt) * 10 / 100; if(batt > 0 && h < 1) h = 1;   /* 10 px inside the 14 px body */
-        lv_obj_set_height(g_st_batt_fill, h);
-        lv_obj_align(g_st_batt_fill, LV_ALIGN_BOTTOM_MID, 0, -1);
-        return;
-    }
+    g_st_last.batt = batt; g_st_last.charging = charging;
+    if (g_st_drawer) status_row_set(g_st_drawer, batt, charging, 0, 0);
+    if (g_v2) { status_row_set(&g_st, batt, charging, wifi, bt); return; }
     if (!g_status) return;
     char buf[80]; char *p = buf; *p = 0;
     if (wifi) { p += sprintf(p, LV_SYMBOL_WIFI "  "); }
@@ -513,6 +534,56 @@ static lv_obj_t *v2_icon(lv_obj_t *parent, const char *glyph, const lv_font_t *f
     lv_obj_clear_flag(l, LV_OBJ_FLAG_CLICKABLE);
     return l;
 }
+static void status_row_build(status_row_t *r, lv_obj_t *root){
+    r->shown = -1; r->low = 0;
+    /* status row: Wi-Fi, Bluetooth (hidden while off), charging bolt, battery with the percent inside */
+    r->row = lv_obj_create(root);
+    lv_obj_remove_style_all(r->row);
+    lv_obj_set_pos(r->row, 0, 16); lv_obj_set_size(r->row, 360, 20);
+    lv_obj_set_flex_flow(r->row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(r->row, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(r->row, 10, 0);
+    lv_obj_clear_flag(r->row, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+    r->wifi = v2_icon(r->row, ICON_WIFI, &font_lucide_16, TC(TEXT_SECONDARY));
+    r->bt   = v2_icon(r->row, ICON_BLUETOOTH, &font_lucide_16, TC(TEXT_SECONDARY));
+    r->chg  = v2_icon(r->row, ICON_ZAP, &font_lucide_16, TC(TEXT_SECONDARY));
+    lv_obj_add_flag(r->wifi, LV_OBJ_FLAG_HIDDEN); lv_obj_add_flag(r->bt, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_flag(r->chg, LV_OBJ_FLAG_HIDDEN);
+    /* CDOS (owner 2026-11-27): a small UPRIGHT battery, as tall as the Wi-Fi / Bluetooth glyphs (16 px), its level
+     * filled from the bottom, and the percent beside it - one line, one height */
+    r->batt = lv_obj_create(r->row);
+    lv_obj_remove_style_all(r->batt);
+    lv_obj_set_size(r->batt, LV_SIZE_CONTENT, 16);
+    lv_obj_set_flex_flow(r->batt, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(r->batt, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(r->batt, 5, 0);
+    lv_obj_clear_flag(r->batt, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_t *ic = lv_obj_create(r->batt);          /* the icon: cap on top, body below */
+    lv_obj_remove_style_all(ic);
+    lv_obj_set_size(ic, 9, 16);
+    lv_obj_clear_flag(ic, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+    r->cap = lv_obj_create(ic);
+    lv_obj_remove_style_all(r->cap);
+    lv_obj_set_pos(r->cap, 3, 0); lv_obj_set_size(r->cap, 3, 2);
+    lv_obj_set_style_bg_opa(r->cap, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(r->cap, TC(TEXT_SECONDARY), 0);
+    r->body = lv_obj_create(ic);
+    lv_obj_remove_style_all(r->body);
+    lv_obj_set_pos(r->body, 0, 2); lv_obj_set_size(r->body, 9, 14);
+    lv_obj_set_style_radius(r->body, 2, 0);
+    lv_obj_set_style_border_width(r->body, 1, 0);   /* the Lucide glyphs' stroke at 16 px */
+    lv_obj_set_style_border_color(r->body, TC(TEXT_SECONDARY), 0);
+    lv_obj_clear_flag(r->body, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+    r->fill = lv_obj_create(r->body);
+    lv_obj_remove_style_all(r->fill);
+    lv_obj_set_style_radius(r->fill, 1, 0);
+    lv_obj_set_style_bg_opa(r->fill, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(r->fill, TC(TEXT_SECONDARY), 0);
+    lv_obj_set_size(r->fill, 5, 0);
+    lv_obj_align(r->fill, LV_ALIGN_BOTTOM_MID, 0, -2);
+    r->lbl = v2_icon(r->batt, "", TF(UI_14), TC(TEXT_SECONDARY));
+    lv_obj_add_flag(r->batt, LV_OBJ_FLAG_HIDDEN);
+}
 static lv_obj_t *v2_button(lv_obj_t *parent, int x, int y, int w, int h){
     lv_obj_t *b = lv_button_create(parent);
     lv_obj_remove_style_all(b);
@@ -552,53 +623,8 @@ static void home_create_v2(lv_obj_t *root)
     lv_obj_clear_flag(g_home_scrim, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_flag(g_home_scrim, LV_OBJ_FLAG_HIDDEN);
 
-    /* status row: Wi-Fi, Bluetooth (hidden while off), charging bolt, battery with the percent inside */
-    g_status = lv_obj_create(root);
-    lv_obj_remove_style_all(g_status);
-    lv_obj_set_pos(g_status, 0, 16); lv_obj_set_size(g_status, 360, 20);
-    lv_obj_set_flex_flow(g_status, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(g_status, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(g_status, 10, 0);
-    lv_obj_clear_flag(g_status, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
-    g_st_wifi = v2_icon(g_status, ICON_WIFI, &font_lucide_16, TC(TEXT_SECONDARY));
-    g_st_bt   = v2_icon(g_status, ICON_BLUETOOTH, &font_lucide_16, TC(TEXT_SECONDARY));
-    g_st_chg  = v2_icon(g_status, ICON_ZAP, &font_lucide_16, TC(TEXT_SECONDARY));
-    lv_obj_add_flag(g_st_wifi, LV_OBJ_FLAG_HIDDEN); lv_obj_add_flag(g_st_bt, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_add_flag(g_st_chg, LV_OBJ_FLAG_HIDDEN);
-    /* CDOS (owner 2026-11-27): a small UPRIGHT battery, as tall as the Wi-Fi / Bluetooth glyphs (16 px), its level
-     * filled from the bottom, and the percent beside it - one line, one height */
-    g_st_batt = lv_obj_create(g_status);
-    lv_obj_remove_style_all(g_st_batt);
-    lv_obj_set_size(g_st_batt, LV_SIZE_CONTENT, 16);
-    lv_obj_set_flex_flow(g_st_batt, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(g_st_batt, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(g_st_batt, 5, 0);
-    lv_obj_clear_flag(g_st_batt, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_t *ic = lv_obj_create(g_st_batt);          /* the icon: cap on top, body below */
-    lv_obj_remove_style_all(ic);
-    lv_obj_set_size(ic, 9, 16);
-    lv_obj_clear_flag(ic, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
-    g_st_batt_cap = lv_obj_create(ic);
-    lv_obj_remove_style_all(g_st_batt_cap);
-    lv_obj_set_pos(g_st_batt_cap, 3, 0); lv_obj_set_size(g_st_batt_cap, 3, 2);
-    lv_obj_set_style_bg_opa(g_st_batt_cap, LV_OPA_COVER, 0);
-    lv_obj_set_style_bg_color(g_st_batt_cap, TC(TEXT_SECONDARY), 0);
-    g_st_batt_body = lv_obj_create(ic);
-    lv_obj_remove_style_all(g_st_batt_body);
-    lv_obj_set_pos(g_st_batt_body, 0, 2); lv_obj_set_size(g_st_batt_body, 9, 14);
-    lv_obj_set_style_radius(g_st_batt_body, 2, 0);
-    lv_obj_set_style_border_width(g_st_batt_body, 1, 0);   /* the Lucide glyphs' stroke at 16 px */
-    lv_obj_set_style_border_color(g_st_batt_body, TC(TEXT_SECONDARY), 0);
-    lv_obj_clear_flag(g_st_batt_body, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
-    g_st_batt_fill = lv_obj_create(g_st_batt_body);
-    lv_obj_remove_style_all(g_st_batt_fill);
-    lv_obj_set_style_radius(g_st_batt_fill, 1, 0);
-    lv_obj_set_style_bg_opa(g_st_batt_fill, LV_OPA_COVER, 0);
-    lv_obj_set_style_bg_color(g_st_batt_fill, TC(TEXT_SECONDARY), 0);
-    lv_obj_set_size(g_st_batt_fill, 5, 0);
-    lv_obj_align(g_st_batt_fill, LV_ALIGN_BOTTOM_MID, 0, -2);
-    g_st_batt_lbl = v2_icon(g_st_batt, "", TF(UI_14), TC(TEXT_SECONDARY));
-    lv_obj_add_flag(g_st_batt, LV_OBJ_FLAG_HIDDEN);
+    status_row_build(&g_st, root);
+    g_status = g_st.row;
 
     g_clock = make_label(root, "--:--", TF(UI_28), TC(TEXT_PRIMARY));
     lv_obj_set_pos(g_clock, 0, 38);

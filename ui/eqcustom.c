@@ -182,16 +182,18 @@ static int load_slot_read(int slot){
     return 1;
 }
 
+static int g_load_quiet;   /* the build at startup: a busy library then is no news (the screen reads again when opened) */
 static int load_slot(int slot){
     if(!mdb_ui_read_begin()){
         g_curve_known=0; g_slot_foreign=1;
-        ui_toast("EQ read failed, try again"); return 0;
+        if(!g_load_quiet) ui_toast("EQ read failed, try again");
+        return 0;
     }
     int ok=load_slot_read(slot);
     mdb_ui_read_end();
     if(!ok){
         g_curve_known=0; g_slot_foreign=1;
-        ui_toast("EQ read failed, try again");
+        if(!g_load_quiet) ui_toast("EQ read failed, try again");
     }
     return ok;
 }
@@ -525,7 +527,7 @@ void eqcustom_create(lv_obj_t *root){
     for(int i=0;i<NBAND;i++)
         make_col(scr, i, FREQLBL[i], &g_band[i], &g_bval[i]);
 
-    load_slot(g_slot);   /* construction is display-only (screens are built at startup); refresh handles entry */
+    g_load_quiet = 1; load_slot(g_slot); g_load_quiet = 0;   /* construction is display-only (screens are built at startup); refresh handles entry */
     lv_obj_add_event_cb(root, peq_delete_cb, LV_EVENT_DELETE, NULL);
 
     lv_obj_t *flat = lv_button_create(root);

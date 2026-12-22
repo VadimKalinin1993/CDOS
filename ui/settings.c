@@ -85,7 +85,6 @@ typedef enum { ST_TOGGLE, ST_SLIDER, ST_CYCLER, ST_READONLY, ST_ACTION, ST_CHOIC
 
 typedef struct setting_s {
     const char *group;                     /* the category page it is listed on (GROUPS) */
-    const char *section;                   /* the heading above it on that page, NULL = none */
     const char *label;
     st_type_t   type;
     const char *cfg_key;
@@ -728,73 +727,72 @@ static const char *const OPT_ROTATION[] = { "Normal", "Turn 90", "Turn 180", "Tu
 static const char *const OPT_VOLKEY[] = { "Switch Track", "Adjust Volume" };
 
 static const setting_t TABLE[] = {
-    /* Display order: a category page lists its rows in this order, and a heading appears wherever "section" changes
-     * (NULL = no heading). The rows of one section are contiguous (tests/host/test_settings_reorg.py). */
+    /* Display order: a category page lists its rows in this order, without sub-headings (owner 2026-12-22) */
     /* ---- Playback ---- */
     /* redesign: Resume Playback (always Position) and Play Through Folders (always off) are fixed, not settings;
      * Play Mode without Single (redesign_fixed_settings) */
-    { "Playback", NULL, "Play Mode",   ST_CYCLER, "work_mode", 0,0,0, OPT_MODE, 4, NULL, apply_mode, 0 },
-    { "Playback", "Bedtime", "Sleep Timer", ST_CYCLER, "sleep_idx", 0,0,0, OPT_SLEEP, 6, NULL, apply_sleep, 0 },
-    { "Playback", "Bedtime", "When Sleep Ends", ST_CYCLER, "sleep_action", 0,0,0, OPT_SLEEP_ACT, 2, NULL, NULL, POWER_SLEEP_PAUSE },
+    { "Playback", "Play Mode",   ST_CYCLER, "work_mode", 0,0,0, OPT_MODE, 4, NULL, apply_mode, 0 },
+    { "Playback", "Sleep Timer", ST_CYCLER, "sleep_idx", 0,0,0, OPT_SLEEP, 6, NULL, apply_sleep, 0 },
+    { "Playback", "When Sleep Ends", ST_CYCLER, "sleep_action", 0,0,0, OPT_SLEEP_ACT, 2, NULL, NULL, POWER_SLEEP_PAUSE },
     /* ---- Audio ---- */
-    { "Audio", "Equalizer", "Equalizer",   ST_CHOICE, "eq_preset", 0,0,0, OPT_EQ,  21, NULL, apply_eq,   0 },
-    { "Audio", "Equalizer", "Custom EQ",    ST_ACTION, NULL, 0,0,0, NULL,0, LV_SYMBOL_RIGHT, apply_eq_custom, 0 },
-    { "Audio", "Sound", "Gain",        ST_TOGGLE, "audio_gain",   0,0,0, OPT_GAIN, 2, NULL, apply_gain, 0,
+    { "Audio", "Equalizer",   ST_CHOICE, "eq_preset", 0,0,0, OPT_EQ,  21, NULL, apply_eq,   0 },
+    { "Audio", "Custom EQ",    ST_ACTION, NULL, 0,0,0, NULL,0, LV_SYMBOL_RIGHT, apply_eq_custom, 0 },
+    { "Audio", "Gain",        ST_TOGGLE, "audio_gain",   0,0,0, OPT_GAIN, 2, NULL, apply_gain, 0,
       "For demanding headphones" },
-    { "Audio", "Sound", "DAC Filter",  ST_CYCLER, "audio_filter", 0,0,0, OPT_DFILTER, 6, NULL, apply_dac_filter, 1,
+    { "Audio", "DAC Filter",  ST_CYCLER, "audio_filter", 0,0,0, OPT_DFILTER, 6, NULL, apply_dac_filter, 1,
       "Digital filter shape" },
-    { "Audio", "Sound", "ReplayGain",  ST_CYCLER, "replay_gain",  0,0,0, OPT_REPLAYGAIN, 3, NULL, apply_replay_gain, 0,
+    { "Audio", "ReplayGain",  ST_CYCLER, "replay_gain",  0,0,0, OPT_REPLAYGAIN, 3, NULL, apply_replay_gain, 0,
       "Evens out track volume" },
-    { "Audio", "Sound", "DRE",         ST_TOGGLE, "audio_dre",    0,0,0, OPT_DRE, 2, NULL, apply_dre, 1,
+    { "Audio", "DRE",         ST_TOGGLE, "audio_dre",    0,0,0, OPT_DRE, 2, NULL, apply_dre, 1,
       "Dynamic Range Enhancement" },
-    { "Audio", "Sound", "Gapless",     ST_TOGGLE, "gapless",      0,0,0, OPT_DRE, 2, NULL, apply_gapless, 0 },
+    { "Audio", "Gapless",     ST_TOGGLE, "gapless",      0,0,0, OPT_DRE, 2, NULL, apply_gapless, 0 },
 #ifdef DISKOS_TEST_OUTPUTS   /* device-unverified: test builds only */
-    { "Audio", "Sound", "SPDIF Output", ST_TOGGLE, "spdif",   0,1,1, NULL,0, NULL, apply_spdif, 0 },
+    { "Audio", "SPDIF Output", ST_TOGGLE, "spdif",   0,1,1, NULL,0, NULL, apply_spdif, 0 },
 #endif
-    { "Audio", "Output limits", "Max Volume",  ST_SLIDER, "max_vol",      10,120,5, NULL,0, NULL, apply_maxvol, 120 },
-    { "Audio", "Output limits", "Balance",     ST_SLIDER, "balance",      -10,10,1, NULL,0, NULL, apply_balance, 0 },
+    { "Audio", "Max Volume",  ST_SLIDER, "max_vol",      10,120,5, NULL,0, NULL, apply_maxvol, 120 },
+    { "Audio", "Balance",     ST_SLIDER, "balance",      -10,10,1, NULL,0, NULL, apply_balance, 0 },
     /* ---- Network ---- */
-    { "Network", NULL, "Wi-Fi",       ST_ACTION, NULL, 0,0,0, NULL,0, NULL, apply_wifi, 0 },   /* radio row: inline power switch */
-    { "Network", NULL, "Bluetooth", ST_ACTION, NULL, 0,0,0, NULL,0, NULL, apply_bt, 0 },          /* radio row: inline power switch */
-    { "Network", NULL, "Bluetooth Codec", ST_CYCLER, "bt_codec", 0,0,0, BT_CODEC_LABEL, BT_CODEC_N, NULL, apply_bt_codec, 0 },
-    { "Network", NULL, "Device name", ST_ACTION, NULL, 0,0,0, NULL,0, LV_SYMBOL_RIGHT, dnui_open, 0 },
-    { "Network", NULL, "Bluetooth name", ST_ACTION, NULL, 0,0,0, NULL,0, LV_SYMBOL_RIGHT, apply_bluetooth_name, 0 },
-    { "Network", NULL, "Audio Source", ST_ACTION, NULL, 0,0,0, NULL,0, LV_SYMBOL_RIGHT, apply_workmode, 0 },
+    { "Network", "Wi-Fi",       ST_ACTION, NULL, 0,0,0, NULL,0, NULL, apply_wifi, 0 },   /* radio row: inline power switch */
+    { "Network", "Bluetooth", ST_ACTION, NULL, 0,0,0, NULL,0, NULL, apply_bt, 0 },          /* radio row: inline power switch */
+    { "Network", "Bluetooth Codec", ST_CYCLER, "bt_codec", 0,0,0, BT_CODEC_LABEL, BT_CODEC_N, NULL, apply_bt_codec, 0 },
+    { "Network", "Device name", ST_ACTION, NULL, 0,0,0, NULL,0, LV_SYMBOL_RIGHT, dnui_open, 0 },
+    { "Network", "Bluetooth name", ST_ACTION, NULL, 0,0,0, NULL,0, LV_SYMBOL_RIGHT, apply_bluetooth_name, 0 },
+    { "Network", "Audio Source", ST_ACTION, NULL, 0,0,0, NULL,0, LV_SYMBOL_RIGHT, apply_workmode, 0 },
     /* ---- Display ---- */
-    { "Display", "Screen", "Brightness",  ST_SLIDER, "brightness", 4,40,2, NULL,0, NULL, apply_brightness_row, 16 },
-    { "Display", "Screen", "Font Size",   ST_CYCLER, "font_size", 0,0,0, OPT_FONTSIZE, 3, NULL, apply_font_size, 1 },
-    { "Display", "Screen", "Screen Rotation", ST_CYCLER, CTL_CFG_ROT, 0,0,0, OPT_ROTATION, CTL_ROT_N, NULL, apply_screen_rot, 0 },
+    { "Display", "Brightness",  ST_SLIDER, "brightness", 4,40,2, NULL,0, NULL, apply_brightness_row, 16 },
+    { "Display", "Font Size",   ST_CYCLER, "font_size", 0,0,0, OPT_FONTSIZE, 3, NULL, apply_font_size, 1 },
+    { "Display", "Screen Rotation", ST_CYCLER, CTL_CFG_ROT, 0,0,0, OPT_ROTATION, CTL_ROT_N, NULL, apply_screen_rot, 0 },
     /* redesign: no Outdoor Mode (full brightness is the slider's top), no Appearance section (standard theme, Dark,
      * accent from the cover, animations on) and no Now Playing style: fixed in redesign_fixed_settings */
-    { "Display", "Screensaver", "Screensaver", ST_CYCLER, "saver_idx",  0,0,0, OPT_POWER, 5, NULL, NULL, 2 },
-    { "Display", "Screensaver", "Saver Style", ST_CHOICE, "saver_style", 0,0,0, OPT_SAVERSTYLE, 6, NULL, NULL, 0 },
-    { "Display", "Screensaver", "Screen Off",  ST_CYCLER, "screenoff_idx", 0,0,0, OPT_POWER, 5, NULL, NULL, 3 },
+    { "Display", "Screensaver", ST_CYCLER, "saver_idx",  0,0,0, OPT_POWER, 5, NULL, NULL, 2 },
+    { "Display", "Saver Style", ST_CHOICE, "saver_style", 0,0,0, OPT_SAVERSTYLE, 6, NULL, NULL, 0 },
+    { "Display", "Screen Off",  ST_CYCLER, "screenoff_idx", 0,0,0, OPT_POWER, 5, NULL, NULL, 3 },
     /* ---- Library: removed (redesign: Library is the SD card's folders). Fixed: Tag Encoding Auto, no online art,
      * art cache "Covers only"; Rescan stays as the Quick Settings tile ---- */
     /* ---- Controls ---- */
-    { "Controls", NULL, "Quick Settings", ST_ACTION, NULL, 0,0,0, NULL,0, LV_SYMBOL_RIGHT, apply_qsconfig, 0 },
-    { "Controls", NULL, "Vol Keys: Press", ST_CYCLER, "key_single", 0,0,0, OPT_VOLKEY, 2, NULL, apply_key_single, CTL_ACT_VOLUME },
-    { "Controls", NULL, "Vol Keys: Double Press", ST_CYCLER, "key_double", 0,0,0, OPT_VOLKEY, 2, NULL, apply_key_double, CTL_ACT_VOLUME },
-    { "Controls", NULL, "Vol Keys: Long Press", ST_CYCLER, "key_long", 0,0,0, OPT_VOLKEY, 2, NULL, apply_key_long, CTL_ACT_VOLUME },
-    { "Controls", NULL, "Back-swipe",  ST_SLIDER, "swipe_thresh", 30,120,5, NULL,0, NULL, apply_swipe, 60 },
+    { "Controls", "Quick Settings", ST_ACTION, NULL, 0,0,0, NULL,0, LV_SYMBOL_RIGHT, apply_qsconfig, 0 },
+    { "Controls", "Vol Keys: Press", ST_CYCLER, "key_single", 0,0,0, OPT_VOLKEY, 2, NULL, apply_key_single, CTL_ACT_VOLUME },
+    { "Controls", "Vol Keys: Double Press", ST_CYCLER, "key_double", 0,0,0, OPT_VOLKEY, 2, NULL, apply_key_double, CTL_ACT_VOLUME },
+    { "Controls", "Vol Keys: Long Press", ST_CYCLER, "key_long", 0,0,0, OPT_VOLKEY, 2, NULL, apply_key_long, CTL_ACT_VOLUME },
+    { "Controls", "Back-swipe",  ST_SLIDER, "swipe_thresh", 30,120,5, NULL,0, NULL, apply_swipe, 60 },
     /* ---- Battery & Power ---- */
-    { "Battery & Power", NULL, "Charging Limit", ST_TOGGLE, "charge_protect", 0,1,1, NULL, 0, NULL, apply_charge_protect, 0 },
-    { "Battery & Power", NULL, "Idle Power-off", ST_CYCLER, "idle_off_idx", 0,0,0, OPT_IDLE_OFF, POWER_IDLE_N, NULL, NULL, 0 },
+    { "Battery & Power", "Charging Limit", ST_TOGGLE, "charge_protect", 0,1,1, NULL, 0, NULL, apply_charge_protect, 0 },
+    { "Battery & Power", "Idle Power-off", ST_CYCLER, "idle_off_idx", 0,0,0, OPT_IDLE_OFF, POWER_IDLE_N, NULL, NULL, 0 },
     /* ---- Device ---- (redesign: Language and Time apart; no Updates section - the author's updates can't install) */
-    { "Device", NULL, "Language",    ST_CHOICE, "language", 0,0,0, i18n_lang_names, LANG_COUNT, NULL, apply_language, LANG_EN },
-    { "Device", NULL, "Time",        ST_ACTION, NULL, 0,0,0, NULL,0, LV_SYMBOL_RIGHT, apply_open_time, 0 },
-    { "Device", "Startup", "Default UI",  ST_CYCLER, "boot_default", 0,0,0, OPT_BOOTDEF, 2, NULL, apply_boot_default, 0 },
-    { "Device", "Information", "Device Info", ST_ACTION, NULL, 0,0,0, NULL,0, LV_SYMBOL_RIGHT, system_about_open, 0 },
-    { "Device", "Information", "Check for Updates", ST_ACTION, NULL, 0,0,0, NULL,0, LV_SYMBOL_RIGHT, system_check_update_open, 0 },   /* CDOS: our signed releases */
-    { "Device", "Maintenance", "Restart",     ST_ACTION, NULL, 0,0,0, NULL,0, "Restart", apply_restart, 0 },
-    { "Device", "Maintenance", "Reset CDOS Settings", ST_ACTION, NULL, 0,0,0, NULL,0, "Reset", system_reset_open, 0 },
-    { "Device", "Maintenance", "Debug Mode",  ST_ACTION, NULL, 0,0,0, NULL,0, LV_SYMBOL_RIGHT, apply_debug_mode, 0 },
+    { "Device", "Language",    ST_CHOICE, "language", 0,0,0, i18n_lang_names, LANG_COUNT, NULL, apply_language, LANG_EN },
+    { "Device", "Time",        ST_ACTION, NULL, 0,0,0, NULL,0, LV_SYMBOL_RIGHT, apply_open_time, 0 },
+    { "Device", "Default UI",  ST_CYCLER, "boot_default", 0,0,0, OPT_BOOTDEF, 2, NULL, apply_boot_default, 0 },
+    { "Device", "Device Info", ST_ACTION, NULL, 0,0,0, NULL,0, LV_SYMBOL_RIGHT, system_about_open, 0 },
+    { "Device", "Check for Updates", ST_ACTION, NULL, 0,0,0, NULL,0, LV_SYMBOL_RIGHT, system_check_update_open, 0 },   /* CDOS: our signed releases */
+    { "Device", "Restart",     ST_ACTION, NULL, 0,0,0, NULL,0, "Restart", apply_restart, 0 },
+    { "Device", "Reset CDOS Settings", ST_ACTION, NULL, 0,0,0, NULL,0, "Reset", system_reset_open, 0 },
+    { "Device", "Debug Mode",  ST_ACTION, NULL, 0,0,0, NULL,0, LV_SYMBOL_RIGHT, apply_debug_mode, 0 },
     /* ---- Time: a page of its own under Device (not a top-level category). Set Date & Time shows only while
      * Automatic Time is off (setlist_refresh) ---- */
-    { "Time", NULL, "Automatic Time", ST_TOGGLE, "auto_time", 0,1,1, NULL, 0, NULL, apply_auto_time, 1 },
-    { "Time", NULL, "Set Date & Time", ST_ACTION, NULL, 0,0,0, NULL,0, LV_SYMBOL_RIGHT, apply_open_datetime, 0 },
-    { "Time", NULL, "Time Zone",   ST_CHOICE, "tz_idx", 0,0,0, TZ_LABEL, TZ_COUNT, NULL, apply_timezone, 0 },
-    { "Time", NULL, "24-Hour Time", ST_TOGGLE, "time_24h",  0,1,1, NULL, 0, NULL, apply_time, 1 },
+    { "Time", "Automatic Time", ST_TOGGLE, "auto_time", 0,1,1, NULL, 0, NULL, apply_auto_time, 1 },
+    { "Time", "Set Date & Time", ST_ACTION, NULL, 0,0,0, NULL,0, LV_SYMBOL_RIGHT, apply_open_datetime, 0 },
+    { "Time", "Time Zone",   ST_CHOICE, "tz_idx", 0,0,0, TZ_LABEL, TZ_COUNT, NULL, apply_timezone, 0 },
+    { "Time", "24-Hour Time", ST_TOGGLE, "time_24h",  0,1,1, NULL, 0, NULL, apply_time, 1 },
 };
 #define N_SETTINGS ((int)(sizeof(TABLE)/sizeof(TABLE[0])))
 
@@ -1675,36 +1673,21 @@ static void radio_rows_tick(lv_timer_t *t){
 }
 static void radio_rows_del_cb(lv_event_t *e){ lv_timer_delete(lv_event_get_user_data(e)); }
 
-/* A section heading on a category page: a small label in the list, not a row (it has no action, no background and no
- * switch). The theme kit styles it as KIT_SECTION; 13 px of space above separates it from the section before. */
-static void setlist_heading(lv_obj_t *list, const char *text, int first){
-    lv_obj_t *h = lv_label_create(list);
-    kit_section(h);
-    lv_obj_clear_flag(h, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
-    lv_label_set_text(h, tr(text));
-    lv_label_set_long_mode(h, LV_LABEL_LONG_DOT);               /* one line; a long translation ends in "..." */
-    lv_obj_set_style_text_font(h, TF(UI_14), 0);
-    lv_obj_set_style_text_color(h, TC(TEXT_SECONDARY), 0);
-    lv_obj_set_style_pad_left(h, 18, 0);
-    lv_obj_set_style_pad_top(h, first ? 0 : 13, 0);
-    lv_obj_set_size(h, 296, (first ? 0 : 13) + lv_font_get_line_height(TF(UI_14)));
-}
 /* Battery & Power opens with a summary of the fuel gauge (percent, health, cycles, temperature). It is
  * information, not a row: nothing in it is tappable. Read when the page is built. */
 static void setlist_battery_summary(lv_obj_t *list){
-    char b[96], t[128];
+    char b[96], t[128]; size_t n = 0;
     sys_battery_text(NULL, 1, b, sizeof b);
-    /* Each comma-separated gauge item gets its own line. LVGL must never
-     * split a number to squeeze the last item onto a preceding line. */
-    for(char *item = b; (item = strstr(item, ", ")); item++){
-        *item = '\n'; memmove(item + 1, item + 2, strlen(item + 2) + 1);
+    for(const char *p = b; *p && n + 5 < sizeof t; p++){      /* "82%, Good, 4 cycles" -> one line with middle dots */
+        if(p[0] == ',' && p[1] == ' '){ memcpy(t + n, "  \xC2\xB7  ", 6); n += 6; p++; if(n + 5 >= sizeof t) break; }
+        else t[n++] = *p;
     }
-    snprintf(t, sizeof t, "%s %s", tr("Battery"), b);
+    t[n] = 0;
     lv_obj_t *l = lv_label_create(list);
     lv_obj_clear_flag(l, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
     lv_label_set_text(l, t);
-    lv_label_set_long_mode(l, LV_LABEL_LONG_CLIP);
-    lv_obj_set_width(l, 296);
+    lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
+    lv_obj_set_size(l, 296, lv_font_get_line_height(TF(UI_14)) + 10);
     lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_style_text_font(l, TF(UI_14), 0);
     lv_obj_set_style_text_color(l, TC(TEXT_SECONDARY), 0);
@@ -1731,20 +1714,19 @@ void setlist_refresh(void){
     lv_obj_clean(g_setlist_root);
     lv_obj_set_style_bg_color(g_setlist_root, TC(CANVAS), 0);
     lv_obj_set_style_bg_opa(g_setlist_root, LV_OPA_COVER, 0);
-    ui_header_cb(g_setlist_root, g_active_group, list_back_cb);   /* title = category; back pops to categories */
+    int battery = !strcmp(g_active_group, "Battery & Power");
+    /* title = category; back pops to categories. The long name would wrap to two lines beside the Back key */
+    ui_header_cb(g_setlist_root, battery ? "Battery" : g_active_group, list_back_cb);
 
     lv_obj_t *list = make_list(g_setlist_root);
     g_setlist_list = list;
     lv_obj_add_event_cb(list, setlist_scroll_cb, LV_EVENT_SCROLL, NULL);
     int radio_rows = 0;
-    const char *section = NULL;                          /* the heading drawn last on this page */
-    if(!strcmp(g_active_group, "Battery & Power")) setlist_battery_summary(list);
+    if(battery) setlist_battery_summary(list);
     for(int i=0;i<N_SETTINGS;i++){
         const setting_t *s = &TABLE[i];
         if(strcmp(s->group, g_active_group)) continue;   /* only rows in this category */
         if(s->apply == apply_open_datetime && cfg_get_int("auto_time", 1)) continue;   /* manual time: only with Automatic off */
-        if(s->section && (!section || strcmp(section, s->section))) setlist_heading(list, s->section, lv_obj_get_child_count(list) == 0);
-        section = s->section;
         const radio_row_t *rr = radio_row((const void *)s->apply);
         radio_rows += rr != NULL;
 
@@ -1923,10 +1905,10 @@ static void settings_reveal_row(int idx){
 }
 
 #ifdef DISKOS_HOST
-/* host tests: the table as the page builder reads it (see tests/host/test_settings_reorg.py) */
-int settings_host_row(int i, const char **group, const char **section, const char **label, const char **key){
+/* host tests: the table as the page builder reads it */
+int settings_host_row(int i, const char **group, const char **label, const char **key){
     if(i < 0 || i >= N_SETTINGS) return 0;
-    *group = TABLE[i].group; *section = TABLE[i].section; *label = TABLE[i].label; *key = TABLE[i].cfg_key;
+    *group = TABLE[i].group; *label = TABLE[i].label; *key = TABLE[i].cfg_key;
     return 1;
 }
 const char *settings_host_category(int i){ return i >= 0 && i < N_GROUPS ? GROUPS[i] : NULL; }
