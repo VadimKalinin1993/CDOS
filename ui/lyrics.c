@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Copyright (C) 2026 diskOS contributors */
 #include "screens.h"
+#include "bootsong.h"
 #include "theme.h"
 #include "theme_kit.h"
 #include "sdio.h"
@@ -445,7 +446,8 @@ static void lyrics_query(const track_state_t *st)
     int ready = !st->have_track || st->title_ready;
     if(ready) snprintf(title, sizeof title, "%s", st->title);
     snprintf(artist, sizeof artist, "%s", st->artist);
-    if(ready && !title[0] && playback_source() == PB_SRC_LOCAL){   /* 15b: the DB "current play" is the LOCAL track, never a Cast track's title */
+    if(ready && !title[0] && playback_source() == PB_SRC_LOCAL && !bootsong_waiting()){   /* just after power-on that row names another song */
+          /* 15b: the DB "current play" is the LOCAL track, never a Cast track's title */
         mdb_song_t cur; int pm, pl;
         if(mdb_current_play(&cur, &pm, &pl)){
             snprintf(title, sizeof title, "%s", cur.title);

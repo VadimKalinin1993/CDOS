@@ -3,9 +3,9 @@
 /* bootsong.h - what Home and Now Playing show between power-on and the player's first track report.
  *
  * The stock player starts 2 s after the interface and then opens the card, so for the first seconds nobody reports a
- * track. The song it is about to resume is already known (MEMORY_PLAY, the row the player itself resumes from), so its
- * name is shown at once with a turning ring in place of the play key. Display only: the playback state is never touched,
- * and the player's own report always replaces this. */
+ * track: "Loading..." with a turning ring in place of the play key. No song name: MEMORY_PLAY names a different song than
+ * the one the player then resumes (seen on the Disc, 2026-12-22), so nothing here may guess. Display only: the playback
+ * state is never touched, and the player's own report always replaces this. */
 #ifndef BOOTSONG_H
 #define BOOTSONG_H
 #include "lvgl/lvgl.h"
@@ -18,8 +18,7 @@ int         bootsong_tick(int reported);      /* every loop; reported = the play
 int         bootsong_waiting(void);           /* no report yet: the player cannot take a command */
 int         bootsong_key_wait(void);          /* the ring stands in for the play key: until the report, and while play / pause is still a guess */
 void        bootsong_key_pressed(void);       /* the key was pressed during that guess: the ring stays until the result is known */
-const char *bootsong_title(void);             /* the song about to resume, or "Loading..."; NULL when not waiting */
-const char *bootsong_artist(void);            /* "" when unknown; NULL when not waiting */
+const char *bootsong_title(void);             /* "Loading..."; NULL when not waiting */
 
 /* a turning ring (a quarter over a faint track), centred in its parent; it stops with the object (splash.c) */
 lv_obj_t   *load_ring_create(lv_obj_t *parent, int size, int width, lv_color_t color);

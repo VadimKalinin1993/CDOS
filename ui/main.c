@@ -5131,7 +5131,7 @@ int main(int argc, char **argv){
         track_state_t vs; playback_display_state(&vs, &st);   /* 15a: what Now Playing / Home / saver draw (a copy of st while LOCAL) */
         if(!ui_receiver_in_use()) ui_record_play(&vs);
         int vplaying = ui_view_playing(), vchg = playback_view_changed();
-        vchg |= bootsong_tick(vs.have_track || vs.path_unavailable || ui_receiver_in_use());   /* just started: the song about to resume, until the player reports */
+        vchg |= bootsong_tick(vs.have_track || vs.path_unavailable || ui_receiver_in_use());   /* just started: "Loading..." until the player reports */
         /* when the backlight is off (deep idle) nothing is visible - skip the whole
          * UI refresh; it catches up on wake (last/ last_playing stay stale). */
         /* playback-start timeout: retire only after a quiet, bounded wait with no stream. */
@@ -5147,7 +5147,7 @@ int main(int argc, char **argv){
             last = st.seq; last_playing = vplaying;
             ui_update(&vs);
             home_set_now_playing(vs.have_track?ipc_display_title(&vs):(vs.path_unavailable?"Track unavailable":bootsong_title()),
-                                 vs.have_track?vs.artist:(vs.path_unavailable?"Path too long":bootsong_artist()),
+                                 vs.have_track?vs.artist:(vs.path_unavailable?"Path too long":NULL),
                                  ui_current_accent(), vplaying);
             { void home_set_progress(int, int); int ui_np_progress(void);
               home_set_progress(ui_np_progress(), vs.have_track); }

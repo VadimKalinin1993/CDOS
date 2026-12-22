@@ -3702,9 +3702,9 @@ void ui_update(const track_state_t *st)
         update_accent_seed(st);   /* no-track -> neutral light grey (resets seed + applies once via the gate) */
 
         /* the player reports a track whose path this build cannot carry: say so, never keep the previous song */
-        int wait = bootsong_waiting() && !(st && st->path_unavailable);   /* just started: the song about to resume */
+        int wait = bootsong_waiting() && !(st && st->path_unavailable);   /* just started: "Loading..." */
         set_label_text_changed(title, st && st->path_unavailable ? "Track unavailable" : wait ? bootsong_title() : "No Track");
-        set_label_text_changed(artist, st && st->path_unavailable ? "Path too long" : wait ? bootsong_artist() : "");
+        set_label_text_changed(artist, st && st->path_unavailable ? "Path too long" : "");
         np_load_show(wait);
         set_label_text_changed(album, "");
         if(album_pos) set_label_text_changed(album_pos, "");
