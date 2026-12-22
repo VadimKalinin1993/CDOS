@@ -12,6 +12,7 @@
 #include "controls.h"    /* CTL_CFG_ROT: the Screen Rotation setting */
 #include "icons.h"
 #include "power.h"
+#include "ui_dialog.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -56,7 +57,7 @@ typedef struct {
 #define QT_FONT_LUCIDE THEME_FONT_COUNT   /* a tile whose glyph is a Lucide icon (font_lucide_20) */
 static const lv_font_t *qtile_font(theme_font_role_t f){ return f == QT_FONT_LUCIDE ? &font_lucide_20 : theme_font(f); }
 static const qtile_t QTILES[QT_COUNT] = {
-    [QT_POWER]     = { "qs_t_power",     "Shut down",  ICON_POWER,          QT_FONT_LUCIDE,   1, 0 },   /* one tap: the SD-safe shutdown */
+    [QT_POWER]     = { "qs_t_power",     "Shut down",  ICON_POWER,          QT_FONT_LUCIDE,   1, 0 },   /* asks first, then the SD-safe shutdown */
     [QT_WIFI]      = { "qs_t_wifi",      "Wi-Fi",      LV_SYMBOL_WIFI,      THEME_FONT_UI_20, 1, 1 },
     [QT_BT]        = { "qs_t_bt",        "Bluetooth",  LV_SYMBOL_BLUETOOTH, THEME_FONT_UI_20, 1, 1 },
     [QT_EQ]        = { "qs_t_eq",        "EQ",         WI_EQ,               THEME_FONT_ICON_20,         1, 1 },
@@ -175,12 +176,32 @@ static void eq_toggle(void){
     }
 }
 
+/* ---- Shut down asks first (owner 2026-12-22: one tap was too easy to hit by accident) ------------- */
+static lv_obj_t *g_off_dlg;
+static void off_close(void){ if(g_off_dlg){ lv_obj_delete_async(g_off_dlg); g_off_dlg = NULL; } }
+static void off_back_cb(lv_event_t *e){ (void)e; off_close(); }
+static void off_scrim_cb(lv_event_t *e){ if(lv_event_get_target(e) == lv_event_get_current_target(e)) off_close(); }   /* a tap beside the panel = Back */
+static void off_go_cb(lv_event_t *e){ (void)e; off_close(); power_shutdown_request(); }   /* refuses with its own toast when it can't */
+static void off_ask(void){
+    if(g_off_dlg) return;
+    ui_dialog_cfg_t cfg = { .width = 296, .margin = 4, .scrim = 1, .actions = 1, .fit_width = 1 };
+    ui_dialog_t d = ui_dialog_create(lv_layer_top(), &cfg);
+    g_off_dlg = d.scrim;
+    lv_obj_add_event_cb(d.scrim, off_scrim_cb, LV_EVENT_CLICKED, NULL);
+    lv_obj_t *t = ui_dialog_label(&d, tr("Shut down?"));
+    lv_obj_set_style_text_font(t, TF(UI_16), 0);
+    lv_obj_set_style_text_color(t, TC(TEXT_PRIMARY), 0);
+    ui_dialog_button(&d, tr("Back"), THEME_CLR_TEXT_PRIMARY, off_back_cb, "qs.off_back");
+    ui_dialog_button(&d, tr("Shut down"), THEME_CLR_STATUS_DANGER, off_go_cb, "qs.off_go");
+    ui_dialog_finalize(&d);
+}
+
 /* ---- unified tile handlers (tile id in user_data) ---------------------------------------------- */
 static void tile_short_cb(lv_event_t *e){
     int id = (int)(intptr_t)lv_event_get_user_data(e);
     if(tile_local_blocked(id)) return;
     switch(id){
-        case QT_POWER:     power_shutdown_request(); break;   /* refuses with its own toast when it can't */
+        case QT_POWER:     off_ask(); break;
         case QT_WIFI:      { int on = wifi_toggle(); tile_recolor(QT_WIFI, on); ui_toast(on ? "Turning on Wi-Fi..." : "Wi-Fi off"); } break;
         case QT_BT:        { int on = bt_toggle(); if(on < 0) break; tile_recolor(QT_BT, on); ui_toast(on ? "Turning on Bluetooth..." : "Bluetooth off"); } break;
         case QT_EQ:        eq_toggle(); break;

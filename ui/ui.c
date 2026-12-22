@@ -21,6 +21,7 @@
 #include "artcache.h"   /* persistent decoded-cover cache on SD */
 #include "config.h"
 #include "i18n.h"
+#include "bootsong.h"
 #include "screens.h"
 #include "cast_ui.h"
 #include "modes.h"
@@ -635,6 +636,7 @@ static int np_control_click(lv_event_t *e){
 }
 static void transport_cb(lv_event_t *e)
 {
+    if(bootsong_waiting()) return;   /* just started: the player is not up yet */
     if(np_control_click(e)) ui_transport_command((const char *)lv_event_get_user_data(e));
 }
 
@@ -3639,6 +3641,16 @@ void ui_record_play(const track_state_t *st)
     }
 }
 
+/* the turning ring in place of the play key until the player reports its song (bootsong.h) */
+static lv_obj_t *g_np_load;
+static void np_load_show(int on){
+    if(!btn_pp || (!on && !g_np_load)) return;
+    if(on && !g_np_load) g_np_load = load_ring_create(lv_obj_get_parent(btn_pp), 30, 3, TC(TEXT_PRIMARY));
+    if(on) lv_obj_align_to(g_np_load, btn_pp, LV_ALIGN_CENTER, 0, 0);
+    load_ring_show(g_np_load, on);
+    if(on != lv_obj_has_flag(btn_pp, LV_OBJ_FLAG_HIDDEN)) lv_obj_update_flag(btn_pp, LV_OBJ_FLAG_HIDDEN, on);
+}
+
 void ui_update(const track_state_t *st)
 {
     char elapsed_buf[12];   /* room for H:MM:SS (audiobook-length) - mmss now emits hours */
@@ -3690,8 +3702,10 @@ void ui_update(const track_state_t *st)
         update_accent_seed(st);   /* no-track -> neutral light grey (resets seed + applies once via the gate) */
 
         /* the player reports a track whose path this build cannot carry: say so, never keep the previous song */
-        set_label_text_changed(title, st && st->path_unavailable ? "Track unavailable" : "No Track");
-        set_label_text_changed(artist, st && st->path_unavailable ? "Path too long" : "");
+        int wait = bootsong_waiting() && !(st && st->path_unavailable);   /* just started: the song about to resume */
+        set_label_text_changed(title, st && st->path_unavailable ? "Track unavailable" : wait ? bootsong_title() : "No Track");
+        set_label_text_changed(artist, st && st->path_unavailable ? "Path too long" : wait ? bootsong_artist() : "");
+        np_load_show(wait);
         set_label_text_changed(album, "");
         if(album_pos) set_label_text_changed(album_pos, "");
         album_beam_style(0, 0);
@@ -3710,6 +3724,7 @@ void ui_update(const track_state_t *st)
         return;
     }
 
+    np_load_show(bootsong_key_wait());
     update_cover_for_path(st);   /* first: invalidates stale RAM art on a new album */
     update_accent_seed(st);      /* then: art-accent if THIS track's cover is ready, else text-hash */
 

@@ -1229,6 +1229,11 @@ int ipc_start(void){
     pthread_mutex_lock(&g_recov_mu); g_rx_ready = 1; pthread_mutex_unlock(&g_recov_mu);
     return 0;
 }
+/* 1 once the player's command queue has been opened (it does not exist until the player starts). */
+int ipc_player_up(void){
+    pthread_mutex_lock(&g_tx_mu); int up = g_tx!=(mqd_t)-1; pthread_mutex_unlock(&g_tx_mu);
+    return up;
+}
 /* Health probe (main thread, ~30s): non-destructively compare the CURRENT named queues'
  * fstat identity to what g_rx/g_tx point at; a mismatch means the player recreated them.
  * We only REQUEST recovery here - the RX thread swaps g_rx; the next send swaps g_tx. */

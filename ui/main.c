@@ -30,6 +30,7 @@
 #include "fontft.h"
 #include "fb_pan.h"
 #include "controls.h"
+#include "bootsong.h"
 #include "screens.h"
 #include "folderbrowser.h"
 #include "modes.h"
@@ -2086,6 +2087,7 @@ const char *ui_output_blocked(void){
 static int      g_pp_hint = -1;          /* -1 none; 0 predict paused; 1 predict playing */
 static uint32_t g_pp_hint_until = 0;
 void ui_pp_tap_hint(void){               /* a toggle tap -> predict the opposite of the current state */
+    if(bootsong_key_wait()){ bootsong_key_pressed(); return; }   /* just started: g_playing is still a guess, its opposite too */
     g_pp_hint = ui_pp_icon_playing(g_playing) ? 0 : 1;
     g_pp_hint_until = lv_tick_get() + 2200; /* exceeds the 1600ms position-inference grace */
 }
@@ -4907,6 +4909,7 @@ int main(int argc, char **argv){
         fprintf(stderr,"ipc not ready, retrying in background\n"); fflush(stderr);
         lv_timer_create(ipc_connect_retry_cb, 1000, NULL);
     }
+    if(!ipc_player_up()) bootsong_start();   /* power-on: the player comes up after us. A relaunch over a live player gets its report at once */
     /* Startup state-sync: ask the player to re-emit its a2 metadata for the LIVE
      * track so Now Playing is populated on launch (instead of "No Track").
      * 0202 (frame "02020008") is the decoded "request current state" command -
@@ -4972,13 +4975,10 @@ int main(int argc, char **argv){
     }
     screen_show(start);
     if(argc > 1 && !strncmp(argv[1], "settings:", 9)) settings_open_key(argv[1] + 9);
-    /* Force ONE full-screen repaint at startup. The framebuffer may still hold the stock
-     * boot splash (switching stock->diskOS, or our own relaunch); the partial-render engine
-     * only copies widget-dirty areas, so background regions would show stale splash pixels
-     * until the next full transition. Invalidating the whole active screen marks the entire
-     * 360x360 dirty -> fb_pan copies the full frame -> clean screen from the first frame. */
+    /* Mark the whole screen dirty but do NOT paint yet: the framebuffer is already black (fbpan_create), and a paint here
+     * showed Home for a moment before the boot ring covered it (owner 2026-12-22: "it flashes"). The first frame is the
+     * one below, after splash_start. */
     lv_obj_invalidate(lv_screen_active());
-    lv_refr_now(NULL);
     if(argc>1 && !strcmp(argv[1],"wifi")) wifi_open();   /* deep-link: open Wi-Fi + scan */
     if(argc>1 && !strcmp(argv[1],"bt"))   bt_open();     /* deep-link: open Bluetooth + scan */
     if(argc>1 && !strcmp(argv[1],"lyrics")) lyrics_open(); /* deep-link: load + show lyrics */
@@ -5131,6 +5131,7 @@ int main(int argc, char **argv){
         track_state_t vs; playback_display_state(&vs, &st);   /* 15a: what Now Playing / Home / saver draw (a copy of st while LOCAL) */
         if(!ui_receiver_in_use()) ui_record_play(&vs);
         int vplaying = ui_view_playing(), vchg = playback_view_changed();
+        vchg |= bootsong_tick(vs.have_track || vs.path_unavailable || ui_receiver_in_use());   /* just started: the song about to resume, until the player reports */
         /* when the backlight is off (deep idle) nothing is visible - skip the whole
          * UI refresh; it catches up on wake (last/ last_playing stay stale). */
         /* playback-start timeout: retire only after a quiet, bounded wait with no stream. */
@@ -5145,8 +5146,8 @@ int main(int argc, char **argv){
         if(bl_state != 2 && (({ int ui_bookmeta_refresh(const track_state_t *); if(g_draw_dark) ui_bookmeta_refresh(NULL); ui_bookmeta_refresh(&vs); }) | (g_draw_dark || st.seq != last || vplaying != last_playing || vchg || ui_take_art_force()))){
             last = st.seq; last_playing = vplaying;
             ui_update(&vs);
-            home_set_now_playing(vs.have_track?ipc_display_title(&vs):(vs.path_unavailable?"Track unavailable":NULL),
-                                 vs.have_track?vs.artist:(vs.path_unavailable?"Path too long":NULL),
+            home_set_now_playing(vs.have_track?ipc_display_title(&vs):(vs.path_unavailable?"Track unavailable":bootsong_title()),
+                                 vs.have_track?vs.artist:(vs.path_unavailable?"Path too long":bootsong_artist()),
                                  ui_current_accent(), vplaying);
             { void home_set_progress(int, int); int ui_np_progress(void);
               home_set_progress(ui_np_progress(), vs.have_track); }

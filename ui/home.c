@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Copyright (C) 2026 diskOS contributors */
 #include "indic.h"
+#include "bootsong.h"
 #include "screens.h"
 #include "i18n.h"
 #include "theme.h"
@@ -45,8 +46,14 @@ static status_row_t g_st;            /* the v2 Home's row */
 static status_row_t *g_st_drawer;    /* the Quick Settings drawer's row while it exists (quicksettings.c owns it) */
 static struct { int batt, charging; } g_st_last = { -1, 0 };   /* the last poll */
 static lv_obj_t *g_np_arc;   /* playback progress around the cover */
+static lv_obj_t *g_np_load;   /* the turning ring in place of the play key until the player reports its song (bootsong.h) */
 static void home_pp_glyph(lv_obj_t *label, int playing){
     if(!label) return;
+    if(g_np_load){
+        int wait = bootsong_key_wait();
+        load_ring_show(g_np_load, wait);
+        if(wait != lv_obj_has_flag(label, LV_OBJ_FLAG_HIDDEN)) lv_obj_update_flag(label, LV_OBJ_FLAG_HIDDEN, wait);
+    }
     if(!g_v2){ ui_pp_glyph(label, playing); return; }
     const char *t = playing ? ICON_PAUSE : ICON_PLAY;
     if(strcmp(lv_label_get_text(label), t)) lv_label_set_text(label, t);
@@ -230,6 +237,7 @@ static void pp_event_cb(lv_event_t *e)
 {
     if (lv_event_get_code(e) == LV_EVENT_CLICKED){
         if(ui_press_travel() > HOME_TAP_SLOP) return;   /* a swipe across the key must not pause the music */
+        if(bootsong_waiting()) return;                  /* the player is not up yet: nothing to start */
         if(ui_transport_command("0201000C0000") < 0) return;
         if (g_np_state) home_pp_glyph(g_np_state, ui_pp_icon_playing(ui_transport_playing()));
     }
@@ -440,6 +448,10 @@ static void np_fit(int force){
 }
 static void np_fit_async(void *p){ (void)p; np_fit(1); }
 
+/* the disc behind the cover: the accent; dark while the first song is awaited (the neutral accent is a bright grey) */
+static void thumb_fill(lv_color_t accent){
+    if (g_np_thumb) lv_obj_set_style_bg_color(g_np_thumb, g_np_load && bootsong_waiting() ? TC(SURFACE) : accent, 0);
+}
 static int g_rx_owned;   /* a receiver drives the capsule: main.c's local pushes are ignored until it lets go */
 static void now_playing_apply(const char *title, const char *artist, lv_color_t accent, bool playing)
 {
@@ -450,7 +462,7 @@ static void now_playing_apply(const char *title, const char *artist, lv_color_t 
     if (g_np_state) home_pp_glyph(g_np_state, ui_pp_icon_playing(playing));
     if (!g_v2) np_fit(changed);
 
-    if (g_np_thumb) lv_obj_set_style_bg_color(g_np_thumb, accent, 0);
+    thumb_fill(accent);
     if (g_status_arc) lv_obj_set_style_arc_color(g_status_arc, accent, LV_PART_INDICATOR);
 }
 
@@ -480,7 +492,7 @@ void home_release_receiver(void){ g_rx_owned = 0; }
 void home_set_accent(lv_color_t accent)
 {
     g_accent = accent;
-    if (g_np_thumb) lv_obj_set_style_bg_color(g_np_thumb, accent, 0);
+    thumb_fill(accent);
     if (g_status_arc) lv_obj_set_style_arc_color(g_status_arc, accent, LV_PART_INDICATOR);
     if (g_v2) { lv_obj_set_style_arc_color(g_np_arc, accent, LV_PART_INDICATOR); return; }
     if(g_np_capsule) theme_kit()->home_progress(g_np_capsule, g_progress, g_has_track, accent);
@@ -679,6 +691,7 @@ static void home_create_v2(lv_obj_t *root)
     ui_on(pp_btn, pp_event_cb, LV_EVENT_CLICKED, NULL, "home.pp", UI_CORE);
     g_np_state = v2_icon(pp_btn, ICON_PLAY, &font_lucide_24, TC(TEXT_PRIMARY));
     lv_obj_center(g_np_state);
+    g_np_load = load_ring_create(pp_btn, 30, 3, TC(TEXT_PRIMARY));
 
     g_np_title = indic_label_create(g_np_capsule);
     lv_label_set_text(g_np_title, tr("Not Playing"));
